@@ -26,7 +26,7 @@ export default async function Page() {
           {rows.map((x) => (
             <Card key={x.id} className="flex flex-col">
               <h2 className="font-display text-[19px] font-semibold text-ink">{x.title}</h2>
-              <p className="text-[13.5px] text-ink-soft">Shared {fmtDate(x.createdAt)}</p>
+              <p className="text-[13.5px] text-ink-soft">Shared {fmtDate(x.createdAt, r.data!.timezone)}</p>
               {x.students.length ? <div className="mt-2 flex flex-wrap gap-1.5">{x.students.map((s) => <Badge key={s.id}>{s.firstName}</Badge>)}</div> : null}
               {x.note ? <p className="mt-2 whitespace-pre-line text-[15px] text-ink">{x.note}</p> : null}
               <div className="mt-auto flex flex-wrap gap-x-5 pt-2">

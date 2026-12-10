@@ -9,6 +9,8 @@ Conventions:
 - Times are ISO 8601 UTC strings. Show them in the viewer's timezone and name it (D15). `timezone` inputs are IANA names, e.g. `America/Chicago`.
 - A booking link is `/booking/<id>?t=<token>` and an invoice link is `/invoice/<id>?t=<token>`. The `token` is returned once, at creation or send.
 - Guardian operations (`my…`, `bookSession` …) need the signed-in Keystone session cookie (`authenticateUserWithPassword`). The family is resolved from the session; a user without a family gets `success:false`.
+- `myHomework`, `myPackages`, `myInvoices`, `myResources`, `myInvoice` and `publicInvoice` also return `timezone` (the family's, else the tutor's). Show their dates in it, so a family and the tutor read the same day.
+- Homework and resource files are uploaded by the tutor and read only through `GET /api/files/<homework|resource>/<id>` (tutor or the families it is shared with; anyone else gets 404). They are kept in a bucket when `S3_BUCKET_NAME` is set, otherwise in `UPLOAD_DIR` on the server's disk.
 - Card buttons render only when `cardPayments` / `canPayByCard` is true. Otherwise show `paymentInstructions` ("pay your tutor directly"). Nothing is shown as "not available in this mode".
 
 Shared shapes:

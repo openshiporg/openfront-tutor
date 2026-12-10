@@ -28,7 +28,7 @@ export default async function Page() {
               <Link href={`/account/invoices/${i.id}`} className="flex min-h-[68px] items-center gap-4 rounded-2xl border border-line/70 bg-white/80 p-4 hover:border-wine/50">
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold text-ink">Invoice {i.number}</span>
-                  <span className="block text-[14px] text-ink-soft">{i.issuedAt ? `Sent ${fmtDate(i.issuedAt)}` : ''}{i.dueAt ? ` · due ${fmtDate(i.dueAt)}` : ''}</span>
+                  <span className="block text-[14px] text-ink-soft">{i.issuedAt ? `Sent ${fmtDate(i.issuedAt, r.data!.timezone)}` : ''}{i.dueAt ? ` · due ${fmtDate(i.dueAt, r.data!.timezone)}` : ''}</span>
                 </span>
                 <span className="text-right">
                   <span className="block font-semibold text-ink">{money(i.totalCents, c)}</span>

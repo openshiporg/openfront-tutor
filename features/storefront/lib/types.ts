@@ -74,14 +74,14 @@ export type Purchase = {
   status: 'awaiting_payment' | 'active' | 'used_up' | 'expired' | 'refunded'; purchasedAt: string | null; expiresAt: string | null; createdAt: string
   entries: LedgerEntry[]; payments: Array<{ id: string; method: string; status: string; amountCents: number; reference: string | null }>
 }
-export type MyPackages = { currencyCode: string; cardPayments: boolean; paymentInstructions: string | null; purchases: Purchase[]; packages: PublicPackage[] }
+export type MyPackages = { timezone: string; currencyCode: string; cardPayments: boolean; paymentInstructions: string | null; purchases: Purchase[]; packages: PublicPackage[] }
 
 export type InvoiceRow = { id: string; number: string; status: string; issuedAt: string | null; dueAt: string | null; totalCents: number; paidCents: number; overdue: boolean; balanceCents: number }
 export type InvoiceDetail = {
   id: string; number: string; status: string; issuedAt: string | null; dueAt: string | null; subtotalCents: number; totalCents: number; paidCents: number; note: string | null
   lines: Array<{ description: string; quantity: number; unitCents: number; totalCents: number }>
   payments: Array<{ id: string; method: string; status: string; amountCents: number; reference: string | null; paidAt: string | null; kind: string }>
-  guardianName: string; overdue: boolean; balanceCents: number; currencyCode: string
+  guardianName: string; overdue: boolean; balanceCents: number; currencyCode: string; timezone: string
   tutor: { businessName: string; email: string | null; phone: string | null; slug: string }; canPayByCard: boolean; paymentInstructions: string | null
 }
 

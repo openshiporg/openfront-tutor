@@ -53,7 +53,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
               <ul className="mt-4 grid gap-1">
                 {p.marks.slice().reverse().map((m) => (
                   <li key={m.id} className="flex flex-wrap justify-between gap-2 border-b border-line/50 py-2 text-[15px] last:border-0">
-                    <span className="text-ink"><span className="font-semibold">{m.label}</span> <span className="text-ink-soft">· {fmtDate(m.takenOn)}</span>{m.note ? <span className="block text-[14px] text-ink-soft">{m.note}</span> : null}</span>
+                    <span className="text-ink"><span className="font-semibold">{m.label}</span> <span className="text-ink-soft">· {fmtDate(m.takenOn, tz)}</span>{m.note ? <span className="block text-[14px] text-ink-soft">{m.note}</span> : null}</span>
                     <span className="font-semibold text-ink">{m.score} / {m.outOf} ({m.percent}%)</span>
                   </li>
                 ))}

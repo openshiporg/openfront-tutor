@@ -46,8 +46,8 @@ export function InvoiceView({ inv, token, paid, cleanUrl }: { inv: InvoiceDetail
         <div className="mt-4 grid gap-1 text-[15px] sm:grid-cols-2">
           <p><span className="text-ink-soft">From</span> <strong>{inv.tutor.businessName}</strong></p>
           <p><span className="text-ink-soft">To</span> <strong>{inv.guardianName}</strong></p>
-          {inv.issuedAt ? <p><span className="text-ink-soft">Issued</span> {fmtDate(inv.issuedAt)}</p> : null}
-          {inv.dueAt ? <p><span className="text-ink-soft">Due</span> {fmtDate(inv.dueAt)}</p> : null}
+          {inv.issuedAt ? <p><span className="text-ink-soft">Issued</span> {fmtDate(inv.issuedAt, inv.timezone)}</p> : null}
+          {inv.dueAt ? <p><span className="text-ink-soft">Due</span> {fmtDate(inv.dueAt, inv.timezone)}</p> : null}
         </div>
         <div className="mt-5 overflow-x-auto">
           <table className="w-full min-w-[420px] text-left text-[15px]">
@@ -70,7 +70,7 @@ export function InvoiceView({ inv, token, paid, cleanUrl }: { inv: InvoiceDetail
           <div className="mt-4">
             <h3 className="text-sm font-semibold text-ink">Payments</h3>
             <ul className="mt-1 grid gap-1 text-[14px] text-ink-soft">
-              {inv.payments.map((p) => <li key={p.id}>{p.paidAt ? fmtDate(p.paidAt) : 'Pending'} · {METHOD_LABEL[p.method] ?? p.method} · {money(p.amountCents, c)}{p.kind === 'refund' ? ' (refund)' : ''} · {p.status}{p.reference ? ` · ${p.reference}` : ''}</li>)}
+              {inv.payments.map((p) => <li key={p.id}>{p.paidAt ? fmtDate(p.paidAt, inv.timezone) : 'Pending'} · {METHOD_LABEL[p.method] ?? p.method} · {money(p.amountCents, c)}{p.kind === 'refund' ? ' (refund)' : ''} · {p.status}{p.reference ? ` · ${p.reference}` : ''}</li>)}
             </ul>
           </div>
         ) : null}

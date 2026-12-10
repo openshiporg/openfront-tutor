@@ -127,7 +127,7 @@ export async function saveStudent(student: { id?: string; firstName: string; las
 }
 
 export async function getMyHomework() {
-  return command<{ homework: Homework[] }>('query { myHomework { success error data } }', {}, 'myHomework')
+  return command<{ timezone: string; homework: Homework[] }>('query { myHomework { success error data } }', {}, 'myHomework')
 }
 
 export async function handInHomework(id: string, comment: string, url: string) {
@@ -152,7 +152,7 @@ export async function confirmPackagePayment(purchaseId: string) {
 }
 
 export async function getMyInvoices() {
-  return command<{ currencyCode: string; invoices: InvoiceRow[] }>('query { myInvoices { success error data } }', {}, 'myInvoices')
+  return command<{ timezone: string; currencyCode: string; invoices: InvoiceRow[] }>('query { myInvoices { success error data } }', {}, 'myInvoices')
 }
 
 export async function getMyInvoice(id: string) {
@@ -175,7 +175,7 @@ export async function reportPayment(input: { target: 'session' | 'package' | 'in
 }
 
 export async function getMyResources() {
-  return command<{ resources: Resource[] }>('query { myResources { success error data } }', {}, 'myResources')
+  return command<{ timezone: string; resources: Resource[] }>('query { myResources { success error data } }', {}, 'myResources')
 }
 
 export async function submitReview(rating: number, body: string, displayName: string) {

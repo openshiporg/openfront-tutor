@@ -18,6 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   if (!r.success || !r.data) return <ErrorPage error={r.error} />
   const d = r.data
   const c = d.currencyCode
+  const tz = d.timezone
   const tutorName = fam.data ? (fam.data.tutor.tutorName || fam.data.tutor.businessName).split(/\s+/)[0] : 'your tutor'
   const active = d.purchases.filter((p) => p.status === 'active')
   const left = active.reduce((a, p) => a + p.minutesRemaining, 0)
@@ -41,7 +42,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h3 className="font-display text-[20px] font-semibold text-ink">{p.nameSnapshot}</h3>
-                    <p className="text-[14.5px] text-ink-soft">{money(p.pricePaidCents, c)}{p.purchasedAt ? ` · bought ${fmtDate(p.purchasedAt)}` : ''}{p.expiresAt ? ` · ${p.status === 'expired' ? 'expired' : 'use by'} ${fmtDate(p.expiresAt)}` : ''}</p>
+                    <p className="text-[14.5px] text-ink-soft">{money(p.pricePaidCents, c)}{p.purchasedAt ? ` · bought ${fmtDate(p.purchasedAt, tz)}` : ''}{p.expiresAt ? ` · ${p.status === 'expired' ? 'expired' : 'use by'} ${fmtDate(p.expiresAt, tz)}` : ''}</p>
                   </div>
                   <Badge tone={statusTone(p.status)}>{STATUS[p.status] ?? p.status}</Badge>
                 </div>
@@ -62,8 +63,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                     <ul className="mt-2 grid gap-1">
                       {p.entries.map((e, i) => (
                         <li key={i} className="flex flex-wrap justify-between gap-2 border-b border-line/50 py-2 text-[14.5px] last:border-0">
-                          <span className="text-ink">{LEDGER_LABEL[e.kind] ?? e.kind}{e.session ? <span className="text-ink-soft"> · {e.session.typeNameSnapshot}, {fmtDate(e.session.startsAt)}</span> : null}{e.note ? <span className="block text-[13.5px] text-ink-soft">{e.note}</span> : null}</span>
-                          <span className="font-semibold text-ink">{e.minutes > 0 ? '+' : ''}{e.minutes} min · <span className="font-normal text-ink-soft">{fmtDate(e.createdAt)}</span></span>
+                          <span className="text-ink">{LEDGER_LABEL[e.kind] ?? e.kind}{e.session ? <span className="text-ink-soft"> · {e.session.typeNameSnapshot}, {fmtDate(e.session.startsAt, tz)}</span> : null}{e.note ? <span className="block text-[13.5px] text-ink-soft">{e.note}</span> : null}</span>
+                          <span className="font-semibold text-ink">{e.minutes > 0 ? '+' : ''}{e.minutes} min · <span className="font-normal text-ink-soft">{fmtDate(e.createdAt, tz)}</span></span>
                         </li>
                       ))}
                     </ul>
