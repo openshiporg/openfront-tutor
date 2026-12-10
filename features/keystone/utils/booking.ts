@@ -1,4 +1,4 @@
-import type { PrismaClient, Session as SessionRow, SessionType, TutorProfile } from '@prisma/client'
+import type { PrismaClient, Session as SessionRow, SessionType, TutorProfile, WeeklyHours } from '@prisma/client'
 
 import { addDays, businessDateKey, businessWallTime, dayIndexFor, dayOfWeekFor, isDateKey, openSlots, overlaps, tutorDaysCovering, type Busy } from './availability'
 import { CommandError, guarded, lockTutorBooking, share, transaction, type Db, type Tx } from './business'
@@ -27,12 +27,36 @@ async function busyBetween(db: Db, profileId: string, start: Date, end: Date, ex
   return [...sessions, ...off]
 }
 
+/** Weekly hours and everything that holds time over a run of days, read once. */
+export type Availability = { hours: WeeklyHours[]; busy: Busy[] }
+
+/**
+ * Reads what a run of viewer days needs in three queries, so a strip of days
+ * does not ask the database again for each day.
+ */
+export async function availabilityFor(db: Db, profile: TutorProfile, from: string, days: number, viewerTimeZone?: string | null): Promise<Availability> {
+  const tz = viewerTimeZone || profile.timezone
+  const first = tutorDaysCovering(from, tz, profile.timezone).days[0]
+  const lastDays = tutorDaysCovering(addDays(from, Math.max(0, days - 1)), tz, profile.timezone).days
+  const start = businessWallTime(first, 0, profile.timezone)
+  const end = businessWallTime(addDays(lastDays[lastDays.length - 1], 1), 0, profile.timezone)
+  const [hours, sessions, off] = await Promise.all([
+    db.weeklyHours.findMany({ where: { profileId: profile.id } }),
+    db.session.findMany({
+      where: { profileId: profile.id, ...holdingTime(), startsAt: { lt: new Date(end.getTime() + 86_400_000) }, endsAt: { gt: new Date(start.getTime() - 86_400_000) } },
+      select: { startsAt: true, endsAt: true },
+    }),
+    db.timeOff.findMany({ where: { profileId: profile.id, startsAt: { lt: end }, endsAt: { gt: start } }, select: { startsAt: true, endsAt: true } }),
+  ])
+  return { hours, busy: [...sessions, ...off] }
+}
+
 /** Open start times for one tutor-timezone day. */
-async function tutorDaySlots(db: Db, profile: TutorProfile, type: Pick<SessionType, 'durationMinutes'>, date: string, excludeSessionId?: string | null, now = new Date()) {
-  const hours = await db.weeklyHours.findFirst({ where: { profileId: profile.id, dayOfWeek: dayOfWeekFor(date) as never } })
+async function tutorDaySlots(db: Db, profile: TutorProfile, type: Pick<SessionType, 'durationMinutes'>, date: string, excludeSessionId?: string | null, now = new Date(), known?: Availability) {
   const dayStart = businessWallTime(date, 0, profile.timezone)
   const dayEnd = businessWallTime(addDays(date, 1), 0, profile.timezone)
-  const busy = await busyBetween(db, profile.id, dayStart, dayEnd, excludeSessionId)
+  const hours = known ? known.hours.find((h) => h.dayOfWeek === dayOfWeekFor(date)) : await db.weeklyHours.findFirst({ where: { profileId: profile.id, dayOfWeek: dayOfWeekFor(date) as never } })
+  const busy = known ? known.busy : await busyBetween(db, profile.id, dayStart, dayEnd, excludeSessionId)
   return openSlots({
     date, timeZone: profile.timezone, hours: hours ?? undefined, duration: type.durationMinutes,
     slotMinutes: profile.slotMinutes, bufferMinutes: profile.bufferMinutes, minNoticeHours: profile.minNoticeHours,
@@ -45,12 +69,12 @@ async function tutorDaySlots(db: Db, profile: TutorProfile, type: Pick<SessionTy
  * span two tutor days, so both are read and the result is cut to the viewer's
  * day. Times are ISO instants; the page formats them in the viewer's timezone.
  */
-export async function slotsForDay(db: Db, profile: TutorProfile, type: Pick<SessionType, 'durationMinutes'>, date: string, viewerTimeZone?: string | null, excludeSessionId?: string | null) {
+export async function slotsForDay(db: Db, profile: TutorProfile, type: Pick<SessionType, 'durationMinutes'>, date: string, viewerTimeZone?: string | null, excludeSessionId?: string | null, known?: Availability) {
   if (!isDateKey(date)) throw new CommandError('Choose a valid date.')
   const tz = viewerTimeZone || profile.timezone
   try { new Intl.DateTimeFormat('en-US', { timeZone: tz }) } catch { throw new CommandError('Choose a valid timezone.') }
   const { days, start, end } = tutorDaysCovering(date, tz, profile.timezone)
-  const all = (await Promise.all(days.map((d) => tutorDaySlots(db, profile, type, d, excludeSessionId)))).flat()
+  const all = (await Promise.all(days.map((d) => tutorDaySlots(db, profile, type, d, excludeSessionId, undefined, known)))).flat()
   return [...new Set(all)].filter((iso) => { const t = new Date(iso).getTime(); return t >= start.getTime() && t < end.getTime() }).sort()
 }
 

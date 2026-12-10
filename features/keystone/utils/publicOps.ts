@@ -2,8 +2,8 @@ import type { PrismaClient } from '@prisma/client'
 
 import type { Session } from '../access'
 import { trustedOrigin } from '../../shared/trusted-origin'
-import { addDays, businessDateKey } from './availability'
-import { book, cancelSession, cancelTerms, insideWindow, releaseUnpaidHolds, rescheduleSession, slotsForDay } from './booking'
+import { addDays, businessDateKey, isDateKey } from './availability'
+import { availabilityFor, book, cancelSession, cancelTerms, insideWindow, releaseUnpaidHolds, rescheduleSession, slotsForDay } from './booking'
 import { reportPayment as reportOffline, startPurchase } from './billing'
 import { CommandError, cleanText, guarded, lockTutorBooking, parseInstant, transaction, validTimeZone, type Db } from './business'
 import { cleanVisitor, familyForVisitor, requireFamily } from './family'
@@ -246,13 +246,13 @@ export async function publicInvoice(prisma: PrismaClient, id: string, token: str
 
 async function invoiceView(prisma: PrismaClient, id: string) {
   const db = guarded(prisma)
-  const inv = await db.invoice.findUniqueOrThrow({ where: { id }, select: { ...familyInvoiceSelect, profileId: true, family: { select: { guardianName: true } } } })
+  const inv = await db.invoice.findUniqueOrThrow({ where: { id }, select: { ...familyInvoiceSelect, profileId: true, family: { select: { guardianName: true, timezone: true } } } })
   const p = await db.tutorProfile.findUniqueOrThrow({ where: { id: inv.profileId } })
   const open = inv.status === 'sent' && inv.paidCents < inv.totalCents
   const card = open && stripeOn() && Boolean(await cardProvider(db, p.id))
   return iso({
     ...inv, profileId: undefined, family: undefined, guardianName: inv.family?.guardianName ?? '', overdue: isOverdue(inv), balanceCents: inv.totalCents - inv.paidCents,
-    currencyCode: p.currencyCode, tutor: { businessName: p.businessName, email: p.email, phone: p.phone, slug: p.slug },
+    currencyCode: p.currencyCode, timezone: inv.family?.timezone || p.timezone, tutor: { businessName: p.businessName, email: p.email, phone: p.phone, slug: p.slug },
     canPayByCard: card, takesCards: card, paymentInstructions: open ? p.paymentInstructions : '',
   })
 }
@@ -386,7 +386,7 @@ export async function myHomework(prisma: PrismaClient, session: Session | undefi
   const db = guarded(prisma)
   const f = await requireFamily(db, session)
   const st = ['assigned', 'handed_in', 'reviewed'].includes(status || '') ? { status: status as 'assigned' } : {}
-  return iso({ homework: await db.homework.findMany({ where: { student: { familyId: f.id }, ...st }, select: familyHomeworkSelect, orderBy: [{ status: 'asc' }, { dueAt: 'asc' }], take: 200 }) })
+  return iso({ timezone: f.timezone || f.profile.timezone, homework: await db.homework.findMany({ where: { student: { familyId: f.id }, ...st }, select: familyHomeworkSelect, orderBy: [{ status: 'asc' }, { dueAt: 'asc' }], take: 200 }) })
 }
 
 export async function myPackages(prisma: PrismaClient, session?: Session) {
@@ -398,7 +398,7 @@ export async function myPackages(prisma: PrismaClient, session?: Session) {
     db.packagePurchase.findMany({ where: { familyId: f.id, status: { not: 'cancelled' } }, select: { ...familyPurchaseSelect, payments: { select: { id: true, method: true, status: true, amountCents: true, reference: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
     db.package.findMany({ where: { profileId: f.profileId, active: true }, select: { id: true, name: true, description: true, minutes: true, priceCents: true, validMonths: true, appliesTo: { select: { id: true, name: true } } }, orderBy: [{ sortOrder: 'asc' }, { minutes: 'asc' }] }),
   ])
-  return iso({ currencyCode: f.profile.currencyCode, cardPayments: stripeOn() && Boolean(await cardProvider(db, f.profileId)), paymentInstructions: f.profile.paymentInstructions, purchases, packages: offered })
+  return iso({ timezone: f.timezone || f.profile.timezone, currencyCode: f.profile.currencyCode, cardPayments: stripeOn() && Boolean(await cardProvider(db, f.profileId)), paymentInstructions: f.profile.paymentInstructions, purchases, packages: offered })
 }
 
 /** S15: buy a package by card (Checkout) or "pay my tutor directly" (waits for the tutor's confirmation). */
@@ -430,7 +430,7 @@ export async function myInvoices(prisma: PrismaClient, session?: Session) {
   const db = guarded(prisma)
   const f = await requireFamily(db, session)
   const rows = await db.invoice.findMany({ where: { familyId: f.id, status: { in: ['sent', 'paid', 'void'] } }, select: { id: true, number: true, status: true, issuedAt: true, dueAt: true, totalCents: true, paidCents: true }, orderBy: { createdAt: 'desc' }, take: 200 })
-  return iso({ currencyCode: f.profile.currencyCode, invoices: rows.map((i) => ({ ...i, overdue: isOverdue(i), balanceCents: i.status === 'void' ? 0 : i.totalCents - i.paidCents })) })
+  return iso({ timezone: f.timezone || f.profile.timezone, currencyCode: f.profile.currencyCode, invoices: rows.map((i) => ({ ...i, overdue: isOverdue(i), balanceCents: i.status === 'void' ? 0 : i.totalCents - i.paidCents })) })
 }
 
 export async function myInvoice(prisma: PrismaClient, session: Session | undefined, id: string) {
@@ -483,7 +483,7 @@ export async function myResources(prisma: PrismaClient, session?: Session) {
   const f = await requireFamily(db, session)
   const ids = (await db.student.findMany({ where: { familyId: f.id, status: 'active' }, select: { id: true } })).map((s) => s.id)
   const rows = await db.resource.findMany({ where: { profileId: f.profileId, OR: [{ students: { some: { id: { in: ids } } } }, { students: { none: {} } }] }, select: { id: true, title: true, linkUrl: true, file_filename: true, file_filesize: true, note: true, createdAt: true, students: { where: { familyId: f.id }, select: { id: true, firstName: true } } }, orderBy: { createdAt: 'desc' }, take: 200 })
-  return iso({ resources: rows.map((r) => ({ ...r, fileUrl: r.file_filename ? `/api/files/resource/${r.id}` : null, file_filename: undefined })) })
+  return iso({ timezone: f.timezone || f.profile.timezone, resources: rows.map((r) => ({ ...r, fileUrl: r.file_filename ? `/api/files/resource/${r.id}` : null, file_filename: undefined })) })
 }
 
 export async function myProgress(prisma: PrismaClient, session: Session | undefined, studentId: string) {
@@ -516,10 +516,12 @@ export async function publicOpenDays(prisma: PrismaClient, input: { slug: string
   if (!type) throw new CommandError('Choose a kind of session.')
   const n = Math.max(1, Math.min(42, Math.floor(input.days ?? 14)))
   const start = input.from || businessDateKey(new Date(), input.timezone || profile.timezone)
+  if (!isDateKey(start)) throw new CommandError('Choose a valid date.')
+  const known = await availabilityFor(db, profile, start, n, input.timezone)
   const out: string[] = []
   for (let i = 0; i < n; i++) {
     const d = addDays(start, i)
-    if ((await slotsForDay(db, profile, type, d, input.timezone)).length) out.push(d)
+    if ((await slotsForDay(db, profile, type, d, input.timezone, null, known)).length) out.push(d)
   }
   return { days: out }
 }

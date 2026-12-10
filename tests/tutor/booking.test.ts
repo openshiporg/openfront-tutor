@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 
 import { prisma, assertTestDatabase, makeTutor, makeFamily, slotAt, moveInside, moveToPast, activePackage, refuses, withoutStripe, fakeStripe, ledgerHolds } from './helpers'
 import { book, cancelSession, excuseSession, markNoShow, rescheduleSession, slotsForDay, topUpSeries } from '../../features/keystone/utils/booking'
-import { bookFirstSession, publicSlots } from '../../features/keystone/utils/publicOps'
+import { bookFirstSession, publicOpenDays, publicSlots } from '../../features/keystone/utils/publicOps'
 import { createInvoice, sendInvoice } from '../../features/keystone/utils/billing'
 import { openCheckout, settleTarget } from '../../features/keystone/utils/payments'
 import { businessDateKey, businessWallTime } from '../../features/shared/business-time'
@@ -205,5 +205,29 @@ describe('booking', () => {
       const novBefore = await slotsForDay(prisma as never, profile, type, '2027-11-04', 'America/Chicago')
       assert.equal(novBefore[0], '2027-11-04T20:00:00.000Z', '15:00 CDT before it')
     }
+  })
+
+  test('18b. the strip of open days agrees with the times offered day by day, with a booking, time off and another timezone', async () => {
+    const t = await makeTutor({ timezone: 'America/Chicago' })
+    const f = await makeFamily(t)
+    const type = t.type('90-minute lesson')
+    const profile = await prisma.tutorProfile.findUniqueOrThrow({ where: { id: t.profile.id } })
+    const startsAt = slotAt(t)
+    await book(prisma, { profileId: t.profile.id, familyId: f.family.id, sessionTypeId: t.type('60-minute lesson').id, studentIds: f.studentIds, startsAt, actor: 'guardian' })
+    // A whole day off: that day must drop out of the strip.
+    const offDay = businessDateKey(new Date(startsAt.getTime() + 86_400_000), 'America/Chicago')
+    await prisma.timeOff.create({ data: { profile: { connect: { id: t.profile.id } }, startsAt: businessWallTime(offDay, 0, 'America/Chicago'), endsAt: businessWallTime(offDay, 24 * 60 - 1, 'America/Chicago') } })
+    const from = businessDateKey(new Date(), 'America/Chicago')
+    for (const tz of ['America/Chicago', 'Asia/Karachi', 'Pacific/Auckland']) {
+      const strip = await publicOpenDays(prisma, { slug: t.slug, sessionTypeId: type.id, from, days: 21, timezone: tz })
+      const want: string[] = []
+      for (let i = 0; i < 21; i++) {
+        const d = new Date(Date.parse(`${from}T12:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10)
+        if ((await slotsForDay(prisma as never, profile, type, d, tz)).length) want.push(d)
+      }
+      assert.deepEqual(strip.days, want, `open days in ${tz}`)
+      assert.ok(want.length > 3, 'some days are open')
+    }
+    assert.ok(!(await publicOpenDays(prisma, { slug: t.slug, sessionTypeId: type.id, from, days: 21, timezone: 'America/Chicago' })).days.includes(offDay), 'the day off is not offered')
   })
 })

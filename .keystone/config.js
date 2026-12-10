@@ -914,6 +914,7 @@ var init_publicAccessToken = __esm({
 var booking_exports = {};
 __export(booking_exports, {
   FAMILY_SAFE_STATUSES: () => FAMILY_SAFE_STATUSES,
+  availabilityFor: () => availabilityFor,
   book: () => book,
   bookInLock: () => bookInLock,
   cancelFutureSeriesSessions: () => cancelFutureSeriesSessions,
@@ -943,11 +944,27 @@ async function busyBetween(db, profileId, start, end, excludeSessionId) {
   ]);
   return [...sessions, ...off];
 }
-async function tutorDaySlots(db, profile, type, date, excludeSessionId, now = /* @__PURE__ */ new Date()) {
-  const hours = await db.weeklyHours.findFirst({ where: { profileId: profile.id, dayOfWeek: dayOfWeekFor(date) } });
+async function availabilityFor(db, profile, from, days, viewerTimeZone) {
+  const tz = viewerTimeZone || profile.timezone;
+  const first = tutorDaysCovering(from, tz, profile.timezone).days[0];
+  const lastDays = tutorDaysCovering(addDays(from, Math.max(0, days - 1)), tz, profile.timezone).days;
+  const start = businessWallTime(first, 0, profile.timezone);
+  const end = businessWallTime(addDays(lastDays[lastDays.length - 1], 1), 0, profile.timezone);
+  const [hours, sessions, off] = await Promise.all([
+    db.weeklyHours.findMany({ where: { profileId: profile.id } }),
+    db.session.findMany({
+      where: { profileId: profile.id, ...holdingTime(), startsAt: { lt: new Date(end.getTime() + 864e5) }, endsAt: { gt: new Date(start.getTime() - 864e5) } },
+      select: { startsAt: true, endsAt: true }
+    }),
+    db.timeOff.findMany({ where: { profileId: profile.id, startsAt: { lt: end }, endsAt: { gt: start } }, select: { startsAt: true, endsAt: true } })
+  ]);
+  return { hours, busy: [...sessions, ...off] };
+}
+async function tutorDaySlots(db, profile, type, date, excludeSessionId, now = /* @__PURE__ */ new Date(), known) {
   const dayStart = businessWallTime(date, 0, profile.timezone);
   const dayEnd = businessWallTime(addDays(date, 1), 0, profile.timezone);
-  const busy = await busyBetween(db, profile.id, dayStart, dayEnd, excludeSessionId);
+  const hours = known ? known.hours.find((h) => h.dayOfWeek === dayOfWeekFor(date)) : await db.weeklyHours.findFirst({ where: { profileId: profile.id, dayOfWeek: dayOfWeekFor(date) } });
+  const busy = known ? known.busy : await busyBetween(db, profile.id, dayStart, dayEnd, excludeSessionId);
   return openSlots({
     date,
     timeZone: profile.timezone,
@@ -961,7 +978,7 @@ async function tutorDaySlots(db, profile, type, date, excludeSessionId, now = /*
     now
   });
 }
-async function slotsForDay(db, profile, type, date, viewerTimeZone, excludeSessionId) {
+async function slotsForDay(db, profile, type, date, viewerTimeZone, excludeSessionId, known) {
   if (!isDateKey(date)) throw new CommandError("Choose a valid date.");
   const tz = viewerTimeZone || profile.timezone;
   try {
@@ -970,7 +987,7 @@ async function slotsForDay(db, profile, type, date, viewerTimeZone, excludeSessi
     throw new CommandError("Choose a valid timezone.");
   }
   const { days, start, end } = tutorDaysCovering(date, tz, profile.timezone);
-  const all = (await Promise.all(days.map((d) => tutorDaySlots(db, profile, type, d, excludeSessionId)))).flat();
+  const all = (await Promise.all(days.map((d) => tutorDaySlots(db, profile, type, d, excludeSessionId, void 0, known)))).flat();
   return [...new Set(all)].filter((iso2) => {
     const t = new Date(iso2).getTime();
     return t >= start.getTime() && t < end.getTime();
@@ -1365,7 +1382,7 @@ function cleanVisitor(input) {
 async function inviteFamily(db, profileId, familyId) {
   const family = await db.family.findFirst({ where: { id: familyId, profileId }, select: { id: true, userId: true, email: true, guardianName: true } });
   if (!family) throw new CommandError("Choose a family.");
-  if (family.userId) throw new CommandError("This family already has an account. They can reset their password from the sign-in page.");
+  if (family.userId) throw new CommandError("This family already has an account. Send them a password link instead.");
   const access = createPublicAccessToken();
   await db.family.update({ where: { id: family.id }, data: { inviteTokenHash: access.hash } });
   return { familyId: family.id, token: access.token, email: family.email, guardianName: family.guardianName };
@@ -3352,7 +3369,7 @@ async function publicInvoice(prisma, id, token) {
 }
 async function invoiceView(prisma, id) {
   const db = guarded(prisma);
-  const inv = await db.invoice.findUniqueOrThrow({ where: { id }, select: { ...familyInvoiceSelect, profileId: true, family: { select: { guardianName: true } } } });
+  const inv = await db.invoice.findUniqueOrThrow({ where: { id }, select: { ...familyInvoiceSelect, profileId: true, family: { select: { guardianName: true, timezone: true } } } });
   const p = await db.tutorProfile.findUniqueOrThrow({ where: { id: inv.profileId } });
   const open = inv.status === "sent" && inv.paidCents < inv.totalCents;
   const card = open && stripeOn() && Boolean(await cardProvider(db, p.id));
@@ -3364,6 +3381,7 @@ async function invoiceView(prisma, id) {
     overdue: isOverdue(inv),
     balanceCents: inv.totalCents - inv.paidCents,
     currencyCode: p.currencyCode,
+    timezone: inv.family?.timezone || p.timezone,
     tutor: { businessName: p.businessName, email: p.email, phone: p.phone, slug: p.slug },
     canPayByCard: card,
     takesCards: card,
@@ -3492,7 +3510,7 @@ async function myHomework(prisma, session, status) {
   const db = guarded(prisma);
   const f = await requireFamily(db, session);
   const st = ["assigned", "handed_in", "reviewed"].includes(status || "") ? { status } : {};
-  return iso({ homework: await db.homework.findMany({ where: { student: { familyId: f.id }, ...st }, select: familyHomeworkSelect, orderBy: [{ status: "asc" }, { dueAt: "asc" }], take: 200 }) });
+  return iso({ timezone: f.timezone || f.profile.timezone, homework: await db.homework.findMany({ where: { student: { familyId: f.id }, ...st }, select: familyHomeworkSelect, orderBy: [{ status: "asc" }, { dueAt: "asc" }], take: 200 }) });
 }
 async function myPackages(prisma, session) {
   const db = guarded(prisma);
@@ -3506,7 +3524,7 @@ async function myPackages(prisma, session) {
     db.packagePurchase.findMany({ where: { familyId: f.id, status: { not: "cancelled" } }, select: { ...familyPurchaseSelect, payments: { select: { id: true, method: true, status: true, amountCents: true, reference: true } } }, orderBy: { createdAt: "desc" }, take: 50 }),
     db.package.findMany({ where: { profileId: f.profileId, active: true }, select: { id: true, name: true, description: true, minutes: true, priceCents: true, validMonths: true, appliesTo: { select: { id: true, name: true } } }, orderBy: [{ sortOrder: "asc" }, { minutes: "asc" }] })
   ]);
-  return iso({ currencyCode: f.profile.currencyCode, cardPayments: stripeOn() && Boolean(await cardProvider(db, f.profileId)), paymentInstructions: f.profile.paymentInstructions, purchases, packages: offered });
+  return iso({ timezone: f.timezone || f.profile.timezone, currencyCode: f.profile.currencyCode, cardPayments: stripeOn() && Boolean(await cardProvider(db, f.profileId)), paymentInstructions: f.profile.paymentInstructions, purchases, packages: offered });
 }
 async function buyPackage(prisma, session, packageId, method) {
   const db = guarded(prisma);
@@ -3534,7 +3552,7 @@ async function myInvoices(prisma, session) {
   const db = guarded(prisma);
   const f = await requireFamily(db, session);
   const rows = await db.invoice.findMany({ where: { familyId: f.id, status: { in: ["sent", "paid", "void"] } }, select: { id: true, number: true, status: true, issuedAt: true, dueAt: true, totalCents: true, paidCents: true }, orderBy: { createdAt: "desc" }, take: 200 });
-  return iso({ currencyCode: f.profile.currencyCode, invoices: rows.map((i) => ({ ...i, overdue: isOverdue(i), balanceCents: i.status === "void" ? 0 : i.totalCents - i.paidCents })) });
+  return iso({ timezone: f.timezone || f.profile.timezone, currencyCode: f.profile.currencyCode, invoices: rows.map((i) => ({ ...i, overdue: isOverdue(i), balanceCents: i.status === "void" ? 0 : i.totalCents - i.paidCents })) });
 }
 async function myInvoice(prisma, session, id) {
   const db = guarded(prisma);
@@ -3581,7 +3599,7 @@ async function myResources(prisma, session) {
   const f = await requireFamily(db, session);
   const ids = (await db.student.findMany({ where: { familyId: f.id, status: "active" }, select: { id: true } })).map((s) => s.id);
   const rows = await db.resource.findMany({ where: { profileId: f.profileId, OR: [{ students: { some: { id: { in: ids } } } }, { students: { none: {} } }] }, select: { id: true, title: true, linkUrl: true, file_filename: true, file_filesize: true, note: true, createdAt: true, students: { where: { familyId: f.id }, select: { id: true, firstName: true } } }, orderBy: { createdAt: "desc" }, take: 200 });
-  return iso({ resources: rows.map((r) => ({ ...r, fileUrl: r.file_filename ? `/api/files/resource/${r.id}` : null, file_filename: void 0 })) });
+  return iso({ timezone: f.timezone || f.profile.timezone, resources: rows.map((r) => ({ ...r, fileUrl: r.file_filename ? `/api/files/resource/${r.id}` : null, file_filename: void 0 })) });
 }
 async function myProgress(prisma, session, studentId) {
   const db = guarded(prisma);
@@ -3610,10 +3628,12 @@ async function publicOpenDays(prisma, input) {
   if (!type) throw new CommandError("Choose a kind of session.");
   const n = Math.max(1, Math.min(42, Math.floor(input.days ?? 14)));
   const start = input.from || businessDateKey(/* @__PURE__ */ new Date(), input.timezone || profile.timezone);
+  if (!isDateKey(start)) throw new CommandError("Choose a valid date.");
+  const known = await availabilityFor(db, profile, start, n, input.timezone);
   const out = [];
   for (let i = 0; i < n; i++) {
     const d = addDays(start, i);
-    if ((await slotsForDay(db, profile, type, d, input.timezone)).length) out.push(d);
+    if ((await slotsForDay(db, profile, type, d, input.timezone, null, known)).length) out.push(d);
   }
   return { days: out };
 }
@@ -3624,6 +3644,90 @@ init_business();
 
 // features/keystone/mutations/tutor.ts
 init_business();
+
+// features/keystone/lib/mail.ts
+var import_node_crypto4 = require("node:crypto");
+var import_nodemailer2 = require("nodemailer");
+var transport2 = null;
+function mailer2() {
+  transport2 ??= (0, import_nodemailer2.createTransport)({
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT || 587),
+    secure: Number(process.env.SMTP_PORT) === 465,
+    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } : void 0
+  });
+  return transport2;
+}
+function passwordResetUrl(token, audience, env = process.env) {
+  const path2 = audience === "staff" ? "/dashboard/reset" : "/account/reset";
+  return `${trustedOrigin(env)}${path2}?token=${encodeURIComponent(token)}`;
+}
+var RESET_TOKEN_MINUTES = 60;
+async function issuePasswordResetToken(context, userId) {
+  const token = (0, import_node_crypto4.randomBytes)(16).toString("base64url").slice(0, 20);
+  await context.sudo().db.User.updateOne({
+    where: { id: userId },
+    data: { passwordResetToken: token, passwordResetIssuedAt: (/* @__PURE__ */ new Date()).toISOString(), passwordResetRedeemedAt: null }
+  });
+  return token;
+}
+async function resetAudience(context, itemId) {
+  const user = await context.prisma.user.findUnique({
+    where: { id: itemId },
+    select: { role: { select: { canAccessDashboard: true } }, family: { select: { id: true } } }
+  });
+  if (!user || user.family) return "family";
+  return user.role?.canAccessDashboard ? "staff" : "family";
+}
+function passwordResetEmail({ url }) {
+  return `
+    <body style="background: #f9f9f9;">
+      <table width="100%" border="0" cellspacing="20" cellpadding="0" style="background: #ffffff; max-width: 600px; margin: auto; border-radius: 10px;">
+        <tr>
+          <td align="center" style="padding: 10px 0px 0px 0px; font-size: 18px; font-family: Helvetica, Arial, sans-serif; color: #444444;">
+            Please click below to reset your password
+          </td>
+        </tr>
+        <tr>
+          <td align="center" style="padding: 20px 0;">
+            <table border="0" cellspacing="0" cellpadding="0">
+              <tr>
+                <td align="center" style="border-radius: 5px;" bgcolor="#346df1"><a href="${url}" target="_blank" style="font-size: 18px; font-family: Helvetica, Arial, sans-serif; color: #ffffff; text-decoration: none; border-radius: 5px; padding: 10px 20px; border: 1px solid #346df1; display: inline-block; font-weight: bold;">Reset password</a></td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td align="center" style="padding: 0px 0px 10px 0px; font-size: 16px; line-height: 22px; font-family: Helvetica, Arial, sans-serif; color: #444444;">
+            The link works once. If you did not ask for it, you can ignore this email.
+          </td>
+        </tr>
+      </table>
+    </body>
+  `;
+}
+async function sendPasswordResetEmail(args) {
+  const url = passwordResetUrl(args.token, await resetAudience(args.context, String(args.itemId)));
+  if (!mailConfigured()) {
+    console.warn("[tutor] password reset email skipped: SMTP_HOST is not set");
+    return { status: "skipped", url };
+  }
+  try {
+    await mailer2().sendMail({
+      to: args.identity,
+      from: process.env.SMTP_FROM || process.env.SMTP_USER,
+      subject: "Reset your password",
+      text: `Reset your password: ${url}
+
+The link works once. If you did not ask for it, you can ignore this email.`,
+      html: passwordResetEmail({ url })
+    });
+    return { status: "sent", url };
+  } catch (e) {
+    console.error("[tutor] password reset email failed:", e instanceof Error ? e.message.slice(0, 200) : "send failed");
+    return { status: "failed", url };
+  }
+}
 
 // features/keystone/utils/tutorOps.ts
 init_availability();
@@ -4057,21 +4161,31 @@ async function tutorFamily(prisma, session, id) {
       invoices: { orderBy: { createdAt: "desc" }, select: { id: true, number: true, status: true, totalCents: true, paidCents: true, dueAt: true, issuedAt: true } },
       payments: { orderBy: { createdAt: "desc" }, take: 100, select: { id: true, kind: true, method: true, status: true, amountCents: true, refundedCents: true, reference: true, paidAt: true, reportedByGuardian: true } },
       series: { where: { status: { in: ["active", "paused"] } }, select: { id: true, status: true, dayOfWeek: true, startMinute: true, startsOn: true, endsOn: true, skippedDates: true, sessionType: { select: { id: true, name: true } }, students: { select: { id: true, firstName: true } } } },
-      inquiries: { select: { id: true, message: true, createdAt: true } }
+      inquiries: { select: { id: true, message: true, createdAt: true } },
+      user: { select: { email: true } }
     }
   });
-  const { inviteTokenHash, calendarTokenHash, ...rest } = f;
+  const { inviteTokenHash, calendarTokenHash, user, ...rest } = f;
   const ledger = await Promise.all(f.purchases.map((x) => checkPurchase(db, x.id)));
-  return iso({ ...rest, hasAccount: Boolean(f.userId), inviteOpen: Boolean(inviteTokenHash), currencyCode: p.currencyCode, timezone: p.timezone, purchases: f.purchases.map((x, i) => ({ ...x, ledgerOk: ledger[i].ok })), invoices: f.invoices.map((i) => ({ ...i, overdue: isOverdue(i) })) });
+  return iso({ ...rest, hasAccount: Boolean(f.userId), accountEmail: user?.email ?? null, inviteOpen: Boolean(inviteTokenHash), currencyCode: p.currencyCode, timezone: p.timezone, purchases: f.purchases.map((x, i) => ({ ...x, ledgerOk: ledger[i].ok })), invoices: f.invoices.map((i) => ({ ...i, overdue: isOverdue(i) })) });
 }
-async function inviteFamily2(prisma, session, familyId, send) {
+async function inviteFamily2(prisma, session, familyId, send, context) {
   const db = guarded(prisma);
   const p = await requireTutor(db, session, "canManageFamilies");
+  const f = await db.family.findFirst({ where: { id: familyId, profileId: p.id }, select: { id: true, guardianName: true, user: { select: { id: true, email: true } } } });
+  if (!f) throw new CommandError("Choose a family.");
+  if (f.user) {
+    if (!context) throw new CommandError("A password link cannot be made here.");
+    const url2 = passwordResetUrl(await issuePasswordResetToken(context, f.user.id), "family");
+    let mail2 = null;
+    if (send !== false) mail2 = await notify(prisma, { profileId: p.id, kind: "password_link", to: f.user.email, subject: `${p.businessName}: set a new password`, lines: [`Hi ${f.guardianName},`, `Use this link to set a new password for ${f.user.email}. It works once, within ${RESET_TOKEN_MINUTES} minutes.`], link: url2, linkLabel: "Set a new password", replyTo: p.email });
+    return { url: url2, mail: mail2, kind: "password", email: f.user.email, validMinutes: RESET_TOKEN_MINUTES };
+  }
   const r = await inviteFamily(db, p.id, familyId);
   const url = `${origin2()}/account/claim?f=${encodeURIComponent(r.familyId)}&t=${encodeURIComponent(r.token)}`;
   let mail = null;
   if (send !== false) mail = await notify(prisma, { profileId: p.id, kind: "invite", to: r.email, subject: `${p.businessName}: set up your family account`, lines: [`Hi ${r.guardianName},`, "Set a password to see your sessions, notes, homework, packages and invoices in one place."], link: url, linkLabel: "Create your account", replyTo: p.email });
-  return { url, mail };
+  return { url, mail, kind: "invite", email: r.email, validMinutes: null };
 }
 async function saveStudentAsTutor(prisma, session, input) {
   const db = guarded(prisma);
@@ -4434,7 +4548,7 @@ var tutorResolvers = {
     pauseSeries: q((c, a) => pauseSeries(c.prisma, c.session, a.id, a.resume)),
     endSeries: q((c, a) => endSeries(c.prisma, c.session, a.id)),
     clearSkippedWeek: q((c, a) => clearSkippedWeek(c.prisma, c.session, a.id, a.date)),
-    inviteFamily: q((c, a) => inviteFamily2(c.prisma, c.session, a.familyId, a.send)),
+    inviteFamily: q((c, a) => inviteFamily2(c.prisma, c.session, a.familyId, a.send, c)),
     saveStudentAsTutor: q((c, a) => saveStudentAsTutor(c.prisma, c.session, a.student)),
     convertInquiry: q((c, a) => convertInquiry(c.prisma, c.session, a)),
     setInquiryStatus: q((c, a) => setInquiryStatus(c.prisma, c.session, a.id, a.status)),
@@ -4576,72 +4690,6 @@ function extendGraphqlSchema(baseSchema) {
   });
 }
 
-// features/keystone/lib/mail.ts
-var import_nodemailer2 = require("nodemailer");
-function getBaseUrlForEmails() {
-  if (process.env.SMTP_STORE_LINK) {
-    return process.env.SMTP_STORE_LINK;
-  }
-  console.warn("SMTP_STORE_LINK not set. Please add SMTP_STORE_LINK to your environment variables for email links to work properly.");
-  return "";
-}
-var transport2 = (0, import_nodemailer2.createTransport)({
-  // @ts-ignore
-  host: process.env.SMTP_HOST,
-  port: process.env.SMTP_PORT,
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASSWORD
-  }
-});
-function passwordResetEmail({ url }) {
-  const backgroundColor = "#f9f9f9";
-  const textColor = "#444444";
-  const mainBackgroundColor = "#ffffff";
-  const buttonBackgroundColor = "#346df1";
-  const buttonBorderColor = "#346df1";
-  const buttonTextColor = "#ffffff";
-  return `
-    <body style="background: ${backgroundColor};">
-      <table width="100%" border="0" cellspacing="20" cellpadding="0" style="background: ${mainBackgroundColor}; max-width: 600px; margin: auto; border-radius: 10px;">
-        <tr>
-          <td align="center" style="padding: 10px 0px 0px 0px; font-size: 18px; font-family: Helvetica, Arial, sans-serif; color: ${textColor};">
-            Please click below to reset your password
-          </td>
-        </tr>
-        <tr>
-          <td align="center" style="padding: 20px 0;">
-            <table border="0" cellspacing="0" cellpadding="0">
-              <tr>
-                <td align="center" style="border-radius: 5px;" bgcolor="${buttonBackgroundColor}"><a href="${url}" target="_blank" style="font-size: 18px; font-family: Helvetica, Arial, sans-serif; color: ${buttonTextColor}; text-decoration: none; border-radius: 5px; padding: 10px 20px; border: 1px solid ${buttonBorderColor}; display: inline-block; font-weight: bold;">Reset Password</a></td>
-              </tr>
-            </table>
-          </td>
-        </tr>
-        <tr>
-          <td align="center" style="padding: 0px 0px 10px 0px; font-size: 16px; line-height: 22px; font-family: Helvetica, Arial, sans-serif; color: ${textColor};">
-            If you did not request this email you can safely ignore it.
-          </td>
-        </tr>
-      </table>
-    </body>
-  `;
-}
-async function sendPasswordResetEmail(resetToken, to, baseUrl) {
-  const frontendUrl = baseUrl || getBaseUrlForEmails();
-  const info = await transport2.sendMail({
-    to,
-    from: process.env.SMTP_FROM,
-    subject: "Your password reset token!",
-    html: passwordResetEmail({
-      url: `${frontendUrl}/dashboard/reset?token=${resetToken}`
-    })
-  });
-  if (process.env.MAIL_USER?.includes("ethereal.email")) {
-    console.log(`\u{1F4E7} Message Sent!  Preview it at ${(0, import_nodemailer2.getTestMessageUrl)(info)}`);
-  }
-}
-
 // features/keystone/mcp-oauth/session.ts
 async function resolveMcpAccessToken(context, token, listKey = "User") {
   try {
@@ -4677,6 +4725,7 @@ function withMcpBearerSessions(strategy, listKey = "User") {
 init_access();
 
 // features/keystone/lib/storage.ts
+var import_node_fs = require("node:fs");
 var import_node_path = __toESM(require("node:path"));
 function fileStorage(env = process.env) {
   if (env.S3_BUCKET_NAME) {
@@ -4692,17 +4741,25 @@ function fileStorage(env = process.env) {
       signed: { expiry: 3600 }
     };
   }
+  const dir = uploadDir(env);
+  try {
+    (0, import_node_fs.mkdirSync)(dir, { recursive: true });
+  } catch (e) {
+    console.error("[tutor] upload folder", e instanceof Error ? e.message : e);
+  }
   return {
     kind: "local",
     type: "file",
-    storagePath: uploadDir(env),
+    storagePath: dir,
     // Not a public path: the guarded route above serves the bytes.
     generateUrl: (file2) => `/api/files/stored${file2}`,
     serverRoute: null
   };
 }
 function uploadDir(env = process.env) {
-  return import_node_path.default.resolve(env.UPLOAD_DIR || ".uploads/files");
+  if (env.UPLOAD_DIR) return import_node_path.default.resolve(env.UPLOAD_DIR);
+  if (env.RAILWAY_VOLUME_MOUNT_PATH) return import_node_path.default.join(env.RAILWAY_VOLUME_MOUNT_PATH, "files");
+  return import_node_path.default.resolve(".uploads/files");
 }
 
 // features/keystone/index.ts
@@ -4721,8 +4778,9 @@ var { withAuth } = (0, import_auth.createAuth)({
     itemData: { role: { create: { ...TUTOR_ROLE } } }
   },
   passwordResetLink: {
+    tokensValidForMins: RESET_TOKEN_MINUTES,
     async sendToken(args) {
-      await sendPasswordResetEmail(args.token, args.identity);
+      await sendPasswordResetEmail(args);
     }
   },
   sessionData: `
