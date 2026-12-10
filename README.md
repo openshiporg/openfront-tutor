@@ -23,6 +23,8 @@ npm run dev
 
 Open `/dashboard`, create your account, and the first-run page asks for your name, business name, page address, country, currency, timezone and subjects. Leave **Start with a typical setup** ticked to begin with five session types, three packages, weekly hours and a written policy you can edit. Set `STRIPE_SECRET_KEY` to take cards; without it the card buttons are hidden and families pay you directly.
 
+Files you attach to homework and resources are kept in an S3-compatible bucket when `S3_BUCKET_NAME` is set. Without one they are kept on the server's disk: in `UPLOAD_DIR`, or on the volume attached to the service on Railway. Use one of these on a hosted site, because the app's own folder is replaced on every deploy.
+
 Email (confirmations, reminders, invoices, shared notes) uses SMTP. Without `SMTP_HOST`, every message is logged as skipped and each link it would have carried has a copy button so you can send it by WhatsApp or text.
 
 Reminders 24 hours before a lesson need a cron that calls the jobs endpoint:

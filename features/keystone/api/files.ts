@@ -5,6 +5,7 @@ import { Readable } from 'node:stream'
 import type { PrismaClient } from '@prisma/client'
 
 import { keystoneContext } from '../context'
+import { originalFileName } from '../../shared/file-name'
 import { fileStorage, uploadDir } from '../lib/storage'
 import { guarded } from '../utils/business'
 import { sessionFor } from './request-session'
@@ -39,5 +40,5 @@ export async function serveFile(request: Request, kind: string, id: string) {
   const file = path.join(uploadDir(), filename)
   const info = await stat(file).catch(() => null)
   if (!info?.isFile()) return notFound()
-  return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, { headers: { 'content-length': String(info.size), 'content-disposition': `attachment; filename="${filename.replace(/^[^-]+-/, '')}"`, 'cache-control': 'private, no-store', 'content-type': 'application/octet-stream' } })
+  return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, { headers: { 'content-length': String(info.size), 'content-disposition': `attachment; filename="${originalFileName(filename).replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(originalFileName(filename))}`, 'cache-control': 'private, no-store', 'content-type': 'application/octet-stream' } })
 }

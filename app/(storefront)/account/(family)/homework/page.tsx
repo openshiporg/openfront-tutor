@@ -5,6 +5,7 @@ import { getMyHomework } from '@/features/storefront/lib/data/account'
 import { HandInForm } from '@/features/storefront/components/HandInForm'
 import { ErrorPage } from '@/features/storefront/components/SessionList'
 import { Badge, Card, Empty, PageTitle, cx, statusTone } from '@/features/storefront/components/ui'
+import { originalFileName } from '@/features/shared/file-name'
 import { fmtDate } from '@/features/storefront/lib/format'
 
 export const metadata: Metadata = { title: 'Homework' }
@@ -29,6 +30,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const tab = TABS.find((t) => t.key === raw)?.key ?? 'assigned'
   const r = await getMyHomework()
   if (!r.success || !r.data) return <ErrorPage error={r.error} />
+  const tz = r.data.timezone
   const rows = tab === 'all' ? r.data.homework : r.data.homework.filter((h) => h.status === tab)
   return (
     <>
@@ -49,25 +51,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
                 <div className="min-w-0">
                   <p className="text-[13.5px] font-semibold uppercase tracking-wide text-ink-soft">{h.student.firstName}</p>
                   <h2 className="font-display text-[21px] font-semibold text-ink">{h.title}</h2>
-                  {h.dueAt ? <p className="text-[14.5px] text-ink-soft">Due {fmtDate(h.dueAt)}</p> : null}
+                  {h.dueAt ? <p className="text-[14.5px] text-ink-soft">Due {fmtDate(h.dueAt, tz)}</p> : null}
                 </div>
                 <Badge tone={statusTone(h.status)}>{LABEL[h.status] ?? h.status}</Badge>
               </div>
               {h.instructions ? <p className="mt-3 whitespace-pre-line text-[15px] text-ink">{h.instructions}</p> : null}
               <div className="mt-2 flex flex-wrap gap-x-5">
                 {h.linkUrl ? <a href={h.linkUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-wine underline"><ExternalLink className="size-4" aria-hidden />Open the link</a> : null}
-                {h.file_filename ? <a href={`/api/files/homework/${h.id}`} className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-wine underline"><Download className="size-4" aria-hidden />{h.file_filename}{h.file_filesize ? ` (${size(h.file_filesize)})` : ''}</a> : null}
+                {h.file_filename ? <a href={`/api/files/homework/${h.id}`} className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-wine underline"><Download className="size-4" aria-hidden />{originalFileName(h.file_filename)}{h.file_filesize ? ` (${size(h.file_filesize)})` : ''}</a> : null}
               </div>
               {h.status !== 'assigned' ? (
                 <div className="mt-3 rounded-xl bg-paper-deep/60 p-4 text-[15px]">
-                  <p className="font-semibold text-ink">Handed in{h.handedInAt ? ` ${fmtDate(h.handedInAt)}` : ''}</p>
+                  <p className="font-semibold text-ink">Handed in{h.handedInAt ? ` ${fmtDate(h.handedInAt, tz)}` : ''}</p>
                   {h.guardianComment ? <p className="mt-1 whitespace-pre-line text-ink-soft">{h.guardianComment}</p> : null}
                   {h.handInUrl ? <a href={h.handInUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center break-all font-semibold text-wine underline">{h.handInUrl}</a> : null}
                 </div>
               ) : null}
               {h.feedback ? (
                 <div className="mt-3 rounded-xl border-l-4 border-wine bg-white p-4 text-[15px]">
-                  <p className="font-semibold text-ink">Feedback{h.reviewedAt ? ` · ${fmtDate(h.reviewedAt)}` : ''}</p>
+                  <p className="font-semibold text-ink">Feedback{h.reviewedAt ? ` · ${fmtDate(h.reviewedAt, tz)}` : ''}</p>
                   <p className="mt-1 whitespace-pre-line text-ink">{h.feedback}</p>
                 </div>
               ) : null}
