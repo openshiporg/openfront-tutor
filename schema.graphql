@@ -578,6 +578,8 @@ type TutorProfile {
   slug: String
   headline: String
   bio: String
+  logoIcon: String
+  logoColor: String
   photoUrl: String
   heroImageUrl: String
   qualifications: String
@@ -676,6 +678,8 @@ input TutorProfileWhereInput {
   slug: StringFilter
   headline: StringFilter
   bio: StringFilter
+  logoIcon: StringFilter
+  logoColor: StringFilter
   photoUrl: StringFilter
   heroImageUrl: StringFilter
   qualifications: StringFilter
@@ -895,6 +899,8 @@ input TutorProfileOrderByInput {
   slug: OrderDirection
   headline: OrderDirection
   bio: OrderDirection
+  logoIcon: OrderDirection
+  logoColor: OrderDirection
   photoUrl: OrderDirection
   heroImageUrl: OrderDirection
   qualifications: OrderDirection
@@ -935,6 +941,8 @@ input TutorProfileUpdateInput {
   slug: String
   headline: String
   bio: String
+  logoIcon: String
+  logoColor: String
   photoUrl: String
   heroImageUrl: String
   qualifications: String
@@ -1172,6 +1180,8 @@ input TutorProfileCreateInput {
   slug: String
   headline: String
   bio: String
+  logoIcon: String
+  logoColor: String
   photoUrl: String
   heroImageUrl: String
   qualifications: String

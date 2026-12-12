@@ -6,7 +6,7 @@ export function Footer({ name, sub, place, email, phone, slug }: { name: string;
   return (
     <footer className="bg-ink text-white">
       <div className="mx-auto flex max-w-[1320px] flex-col gap-6 px-6 py-8 md:flex-row md:items-center md:gap-10 lg:px-[5%]">
-        <Wordmark name={name} sub={sub} light className="md:border-r md:border-white/25 md:pr-10" />
+        <Wordmark name={name} sub={sub} slug={slug} light className="md:border-r md:border-white/25 md:pr-10" />
         <ul className="flex flex-col gap-3 text-[15px] text-white/90 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-10">
           {place ? <li className="flex items-center gap-2"><MapPin className="size-4 shrink-0" aria-hidden />{place}</li> : null}
           {email ? <li><a href={`mailto:${email}`} className="flex min-h-11 items-center gap-2 hover:underline"><Mail className="size-4 shrink-0" aria-hidden /><span className="break-all">{email}</span></a></li> : null}

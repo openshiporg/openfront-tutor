@@ -19,6 +19,7 @@ export const settingsLinks = [
   { href: '/dashboard/platform/settings/booking', title: 'Booking rules and policies' },
   { href: '/dashboard/platform/settings/payments', title: 'Payments' },
   { href: '/dashboard/platform/settings/messages', title: 'Messages' },
+  { href: '/dashboard/platform/store', title: 'Logo' },
 ]
 
 function SettingsNav({ here }: { here: string }) {

@@ -22,7 +22,7 @@ export function Header({ name, sub, slug, viewer }: { name: string; sub: string;
   return (
     <header className="relative z-30 px-3 pt-3 sm:px-6 lg:px-[6%]">
       <div className="flex items-center justify-between gap-3 rounded-b-2xl rounded-t-xl bg-paper/95 px-4 py-2.5 shadow-[0_6px_24px_rgba(28,42,74,0.10)] backdrop-blur sm:px-7">
-        <Wordmark name={name} sub={sub} className="min-w-0 flex-1 lg:flex-none" />
+        <Wordmark name={name} sub={sub} slug={slug} className="min-w-0 flex-1 lg:flex-none" />
         <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
           {LINKS.map((l) => (
             <Link key={l.href} href={l.href} className="rounded-md px-3 py-2 text-[15px] font-medium text-ink hover:text-wine">{l.label}</Link>

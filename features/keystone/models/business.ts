@@ -4,6 +4,7 @@ import { checkbox, integer, relationship, select, text, timestamp } from '@keyst
 import { permissions } from '../access'
 import { ownerFilter } from '../utils/ownership'
 import { trackingFields } from './trackingFields'
+import { storeLogoFields } from './storeLogoFields'
 import { attachProfileHook, ownCrud, ownedMany, profileField, sameProfileHooks, fieldKit } from './fields'
 
 const no = () => false
@@ -27,6 +28,7 @@ export const TutorProfile = list({
     }),
     headline: text(),
     bio: text(textarea),
+    ...storeLogoFields,
     photoUrl: text({ ui: { description: 'Your profile photo: an image address, e.g. /storefront/tutor.webp or https://…' } }),
     heroImageUrl: text({ ui: { description: 'The large picture at the top of your page: an image address (https://… or /storefront/…).' } }),
     qualifications: text(textarea),

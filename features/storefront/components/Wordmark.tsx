@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { cx } from './ui'
+import { StoreLogoMark } from './StoreLogoMark'
 
 /** The small mark beside the script wordmark: an open book with a spark. Neutral for any subject or city. */
 export function Mark({ className }: { className?: string }) {
@@ -12,10 +13,10 @@ export function Mark({ className }: { className?: string }) {
   )
 }
 
-export function Wordmark({ name, sub, light, className }: { name: string; sub?: string; light?: boolean; className?: string }) {
+export function Wordmark({ name, sub, light, className, slug }: { name: string; sub?: string; light?: boolean; className?: string; slug?: string | null }) {
   return (
     <Link href="/" className={cx('group flex min-h-11 min-w-0 items-center gap-2.5', className)} aria-label={`${name}: home`}>
-      <Mark className={cx('size-9 sm:size-10', light ? 'text-white' : 'text-wine')} />
+      <StoreLogoMark slug={slug} className="size-9 shrink-0 sm:size-10" />
       <span className="min-w-0 leading-none">
         <span className={cx('block truncate font-script text-[28px] font-semibold leading-[1.05] sm:text-[34px]', light ? 'text-white' : 'text-ink')}>{name}</span>
         {sub ? <span className={cx('mt-1 block truncate text-[10.5px] font-semibold uppercase tracking-[0.18em] sm:text-[11px]', light ? 'text-white/80' : 'text-ink-soft')}>{sub}</span> : null}
