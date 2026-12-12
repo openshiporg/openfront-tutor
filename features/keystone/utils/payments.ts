@@ -76,7 +76,7 @@ export async function settleTarget(prisma: PrismaClient, target: Target, targetI
   const db = guarded(prisma)
   const where = target === 'session' ? { sessionId: targetId } : target === 'package' ? { purchaseId: targetId } : { invoiceId: targetId }
   // A Checkout we closed early can still be paid at Stripe until it expires there.
-  const rows = await db.paymentSession.findMany({ where: { ...where, OR: [{ status: 'pending' }, { status: 'cancelled', expiresAt: { gt: new Date(Date.now() - 3_600_000) } }] }, include: { paymentProvider: { select: { code: true } } }, take: 10 })
+  const rows = await db.paymentSession.findMany({ where: { ...where, OR: [{ status: 'pending' }, { status: 'cancelled', expiresAt: { gt: new Date(Date.now() - 3_600_000) } }] }, include: { paymentProvider: { select: { code: true } } }, orderBy: { createdAt: 'desc' }, take: 10 })
   let paid = false
   for (const row of rows as PendingRow[]) {
     if (await settleCheckout(prisma, row).catch((e) => { console.error('[tutor] settle failed', e instanceof Error ? e.message : e); return false })) paid = true
