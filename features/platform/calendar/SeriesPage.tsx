@@ -1,7 +1,7 @@
 import Link from 'next/link'
 
 import { ActionButton } from '../lib/actions'
-import { hhmm, label, lists, read } from '../lib/data'
+import { dateKey, hhmm, label, lists, read } from '../lib/data'
 import { Empty, Pill, Section } from '../lib/ui'
 import { Page } from '../shell/Page'
 import { SeriesForm } from './SeriesForm'
@@ -26,7 +26,7 @@ export default async function SeriesPage() {
             <li key={s.id} className="grid gap-2 rounded-md border p-3 text-sm">
               <p className="font-medium">{DAY[s.dayOfWeek]}s at {hhmm(s.startMinute)} · {s.sessionType?.name} · <Link className="underline" href={`/dashboard/platform/families/${s.family?.id}`}>{s.family?.guardianName}</Link> ({s.students.map((x: any) => x.firstName).join(', ')}) <Pill tone={s.status === 'active' ? 'good' : 'warn'}>{label(s.status)}</Pill></p>
               <p className="text-muted-foreground">From {s.startsOn}{s.endsOn ? ` to ${s.endsOn}` : ', no end date'} · {label(s.mode)} · {tz}</p>
-              {s.skippedDates ? <div className="grid gap-1"><p>Weeks that could not be booked (time off or another booking): place them by hand on the calendar.</p>{s.skippedDates.split('\n').map((date: string) => <span key={date} className="flex flex-wrap items-center gap-2">{date} <ActionButton op="clearSkippedWeek" vars={{ id: s.id, date }} label="Done" /></span>)}</div> : null}
+              {s.skippedDates ? <div className="grid gap-1"><p>Weeks that could not be booked (time off or another booking): place them by hand on the calendar.</p>{s.skippedDates.split('\n').map((date: string) => <span key={date} className="flex flex-wrap items-center gap-2">{dateKey(date)} <ActionButton op="clearSkippedWeek" vars={{ id: s.id, date }} label="Done" /></span>)}</div> : null}
               <span className="flex flex-wrap gap-2">
                 {s.status === 'active' ? <ActionButton op="pauseSeries" vars={{ id: s.id }} label="Pause" confirm="Pause? Future sessions of this series are cancelled with no charge." /> : <ActionButton op="pauseSeries" vars={{ id: s.id, resume: true }} label="Resume" variant="primary" />}
                 <ActionButton op="endSeries" vars={{ id: s.id }} label="End" variant="danger" confirm="End this series? Future sessions are cancelled with no charge." />

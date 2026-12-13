@@ -1,7 +1,7 @@
 import Link from 'next/link'
 
 import { ActionButton, CopyLink } from '../lib/actions'
-import { label, money, read, time, when, day } from '../lib/data'
+import { dateKey, label, money, read, time, when, day } from '../lib/data'
 import { Empty, Notice, Pill, Section } from '../lib/ui'
 import { Page } from '../shell/Page'
 import { SessionControls } from '../sessions/SessionControls'
@@ -78,7 +78,7 @@ export default async function TodayPage() {
           {a.reviewsToApprove ? <p className="text-sm"><Link className="underline" href="/dashboard/platform/reviews">{a.reviewsToApprove} {a.reviewsToApprove === 1 ? 'review' : 'reviews'} to approve</Link></p> : null}
         </Section>
         <Section title="Weekly series weeks that need a time">
-          {!a.seriesNeedingTime.length ? <Empty>Every series week is booked.</Empty> : <ul className="grid gap-1 text-sm">{a.seriesNeedingTime.map((s: any) => <li key={s.id}>{s.guardianName}: {s.dates.join(', ')} · <Link className="underline" href="/dashboard/platform/calendar/series">Open series</Link></li>)}</ul>}
+          {!a.seriesNeedingTime.length ? <Empty>Every series week is booked.</Empty> : <ul className="grid gap-1 text-sm">{a.seriesNeedingTime.map((s: any) => <li key={s.id}>{s.guardianName}: {s.dates.map(dateKey).join(' · ')} · <Link className="underline" href="/dashboard/platform/calendar/series">Open series</Link></li>)}</ul>}
         </Section>
         <Section title="Share your page">
           <CopyLink url={t.setup.pageUrl} />

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 
 import { DeleteItemButton } from '../lib/actions'
-import { day, hhmm, label, lists, read, time, when } from '../lib/data'
+import { dateKey, day, hhmm, label, lists, read, time, when } from '../lib/data'
 import { Empty, Pill, Section } from '../lib/ui'
 import { Page } from '../shell/Page'
 import { AddSessionForm, TimeOffForm } from './CalendarForms'
@@ -62,7 +62,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       </div>
       {c.series.some((s: any) => s.skippedDates) ? (
         <Section title="Needs a time">
-          <ul className="grid gap-1 text-sm">{c.series.filter((s: any) => s.skippedDates).map((s: any) => <li key={s.id}>{s.family?.guardianName} · {s.sessionType?.name}: {s.skippedDates.split('\n').join(', ')} <Pill tone="warn">Skipped</Pill></li>)}</ul>
+          <ul className="grid gap-1 text-sm">{c.series.filter((s: any) => s.skippedDates).map((s: any) => <li key={s.id}>{s.family?.guardianName} · {s.sessionType?.name}: {s.skippedDates.split('\n').filter(Boolean).map(dateKey).join(' · ')} <Pill tone="warn">Skipped</Pill></li>)}</ul>
         </Section>
       ) : null}
     </Page>

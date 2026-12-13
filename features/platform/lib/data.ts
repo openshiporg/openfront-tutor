@@ -22,6 +22,8 @@ export const money = (cents: number | null | undefined, currency = 'USD') => {
 }
 export const when = (iso: string | null | undefined, tz: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) => iso ? new Intl.DateTimeFormat('en-US', { timeZone: tz, ...opts }).format(new Date(iso)) : ''
 export const day = (iso: string | null | undefined, tz: string) => when(iso, tz, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+/** A calendar date key (YYYY-MM-DD) as words, e.g. "Tue, Dec 15, 2026". Noon UTC keeps the day the same in every timezone. */
+export const dateKey = (key: string) => /^\d{4}-\d{2}-\d{2}$/.test(key) ? new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(`${key}T12:00:00Z`)) : key
 export const time = (iso: string | null | undefined, tz: string) => when(iso, tz, { hour: 'numeric', minute: '2-digit' })
 export const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 export const label = (s: string | null | undefined) => (s || '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())

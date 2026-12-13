@@ -10,6 +10,7 @@ import React, { Component, ErrorInfo, ReactNode } from 'react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { AlertTriangle } from 'lucide-react'
+import { unstable_rethrow } from 'next/navigation'
 
 interface Props {
   children: ReactNode
@@ -35,6 +36,8 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   render() {
+    // notFound() and redirect() are not errors: hand them back to Next so a wrong address shows "not found".
+    if (this.state.error) unstable_rethrow(this.state.error)
     if (this.state.hasError) {
       return (
         <div className="min-h-screen flex items-center justify-center p-4">
