@@ -34,6 +34,15 @@ export function SlotPicker({ slug, sessionTypeId, timezone, maxAdvanceDays, valu
   const [date, setDate] = useState<string | null>(null)
   const [slots, setSlots] = useState<string[] | null>(null)
   const [slotError, setSlotError] = useState<string | null>(null)
+  const [dayRetry, setDayRetry] = useState(0)
+  const [slotRetry, setSlotRetry] = useState(0)
+  function moveWindow(next: string) {
+    if (next === from) return
+    onChange(null)
+    setDate(null)
+    setSlots(null)
+    setFrom(next)
+  }
   const lastFrom = addDaysKey(today, Math.max(0, Math.min(maxAdvanceDays, 365) - 1))
 
   useEffect(() => { setFrom(today) }, [today])
@@ -46,9 +55,11 @@ export function SlotPicker({ slug, sessionTypeId, timezone, maxAdvanceDays, valu
       if (!r.success || !r.data) { setDayError(r.error); setDays([]); return }
       setDays(r.data.days)
       setDate((d) => (d && r.data!.days.includes(d) ? d : r.data!.days[0] ?? null))
+    }).catch(() => {
+      if (live) { setDays([]); setDayError('Could not load open days. Try again.') }
     })
     return () => { live = false }
-  }, [slug, sessionTypeId, from, timezone])
+  }, [slug, sessionTypeId, from, timezone, dayRetry])
 
   useEffect(() => {
     if (!date) { setSlots(null); return }
@@ -58,9 +69,11 @@ export function SlotPicker({ slug, sessionTypeId, timezone, maxAdvanceDays, valu
       if (!live) return
       if (!r.success || !r.data) { setSlotError(r.error); setSlots([]); return }
       setSlots(r.data.slots)
+    }).catch(() => {
+      if (live) { setSlots([]); setSlotError('Could not load times. Try another day.') }
     })
     return () => { live = false }
-  }, [slug, sessionTypeId, date, timezone, excludeSessionId, token])
+  }, [slug, sessionTypeId, date, timezone, excludeSessionId, token, slotRetry])
 
   const strip = Array.from({ length: WINDOW }, (_, i) => addDaysKey(from, i))
   const canBack = from > today
@@ -71,8 +84,8 @@ export function SlotPicker({ slug, sessionTypeId, timezone, maxAdvanceDays, valu
       <div className="flex items-center justify-between gap-2">
         <p className="text-[15px] font-semibold text-ink">{dayLabel(from).month} {from.slice(0, 4)}</p>
         <div className="flex gap-1">
-          <button type="button" disabled={!canBack} onClick={() => setFrom(canBack ? (addDaysKey(from, -WINDOW) < today ? today : addDaysKey(from, -WINDOW)) : from)} className="flex size-11 items-center justify-center rounded-lg border border-line bg-white text-ink disabled:opacity-40" aria-label="Earlier days"><ChevronLeft className="size-5" /></button>
-          <button type="button" disabled={!canForward} onClick={() => setFrom(addDaysKey(from, WINDOW))} className="flex size-11 items-center justify-center rounded-lg border border-line bg-white text-ink disabled:opacity-40" aria-label="Later days"><ChevronRight className="size-5" /></button>
+          <button type="button" disabled={!canBack} onClick={() => moveWindow(canBack ? (addDaysKey(from, -WINDOW) < today ? today : addDaysKey(from, -WINDOW)) : from)} className="flex size-11 items-center justify-center rounded-lg border border-line bg-white text-ink disabled:opacity-40" aria-label="Earlier days"><ChevronLeft className="size-5" /></button>
+          <button type="button" disabled={!canForward} onClick={() => moveWindow(addDaysKey(from, WINDOW))} className="flex size-11 items-center justify-center rounded-lg border border-line bg-white text-ink disabled:opacity-40" aria-label="Later days"><ChevronRight className="size-5" /></button>
         </div>
       </div>
       <div className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1" role="listbox" aria-label="Day">
@@ -92,12 +105,22 @@ export function SlotPicker({ slug, sessionTypeId, timezone, maxAdvanceDays, valu
         })}
       </div>
       {days === null && !dayError ? <p className="text-[15px] text-ink-soft" aria-live="polite">Finding open days…</p> : null}
-      {dayError ? <Notice tone="error">{dayError}</Notice> : null}
+      {dayError ? (
+        <Notice tone="error">
+          {dayError}
+          <button type="button" className="block min-h-11 font-semibold underline" onClick={() => { onChange(null); setDayError(null); setDayRetry(n => n + 1) }}>Retry open days</button>
+        </Notice>
+      ) : null}
       {days && !days.length && !dayError ? <p className="text-[15px] text-ink-soft">No open times in these two weeks. Try later days.</p> : null}
       {date ? (
         <div>
           <p className="mb-2 text-[15px] font-semibold text-ink">{dayLabel(date).long}</p>
-          {slotError ? <Notice tone="error">{slotError}</Notice> : null}
+          {slotError ? (
+            <Notice tone="error">
+              {slotError}
+              <button type="button" className="block min-h-11 font-semibold underline" onClick={() => { onChange(null); setSlotError(null); setSlotRetry(n => n + 1) }}>Retry times</button>
+            </Notice>
+          ) : null}
           {slots === null ? <p className="text-[15px] text-ink-soft" aria-live="polite">Finding times…</p> : slots.length ? (
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" role="listbox" aria-label="Time">
               {slots.map((s) => (
