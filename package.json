@@ -11,6 +11,7 @@
     "migrate": "prisma migrate deploy",
     "seed:practice": "tsx scripts/seed-practice.ts",
     "test": "node scripts/run-tests.mjs",
+    "test:unit": "node --test --test-concurrency=1 tests/mcp-oauth.test.cjs tests/shared-dashboard.test.cjs tests/slot-picker-retry.test.cjs tests/starter-security.test.cjs",
     "typecheck": "tsc --noEmit",
     "verify": "npm run typecheck && npm run lint && npm test"
   },
